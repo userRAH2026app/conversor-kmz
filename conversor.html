@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conversor de KMZ · ETRS89 UTM → Excel y DXF</title>
+<link rel="stylesheet" href="lib/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">Conversor de KMZ <span class="sub">Google Earth (EPSG:4326) → ETRS89 UTM · puntos a Excel · líneas a DXF</span></div>
+  <label class="btn primary" for="file">Abrir KMZ / KML…</label>
+  <input type="file" id="file" accept=".kmz,.kml" hidden>
+  <span id="fileName" class="muted">Ningún archivo cargado. También puedes arrastrarlo a la ventana.</span>
+  <span class="author">Devoteam_By Rah</span>
+</header>
+
+<main class="layout">
+  <aside class="side">
+    <section>
+      <h2>1 · Carpetas del KMZ</h2>
+      <p class="hint">Elige qué va a cada salida: los puntos al Excel y las líneas al DXF.</p>
+      <div id="folders" class="folders"><p class="muted">Carga un archivo para ver sus carpetas.</p></div>
+    </section>
+
+    <section>
+      <h2>2 · Sistema de coordenadas</h2>
+      <label class="row">Destino
+        <select id="zone"></select>
+      </label>
+      <div id="zoneInfo" class="hint"></div>
+    </section>
+
+    <section>
+      <h2>3 · Datos de la infraestructura</h2>
+      <label class="row">Empresa Propietaria <input id="propietaria" type="text" value="TELEFONICA"></label>
+      <label class="check"><input id="sameUser" type="checkbox" checked> La empresa usuaria es la misma</label>
+      <label class="row">Empresa Eléctrica Usuaria <input id="usuaria" type="text" value="TELEFONICA" disabled></label>
+      <label class="row">Estado Constructivo <input id="estado" type="text" value="En Servicio"></label>
+      <div class="row2">
+        <label class="row">Prefijo del nombre <input id="prefix" type="text" value="AR"></label>
+        <label class="row">Primer número <input id="start" type="text" value="10001"></label>
+      </div>
+      <label class="check"><input id="origName" type="checkbox" checked> Añadir el nombre del KMZ en la columna I</label>
+    </section>
+
+    <section>
+      <details class="fold" id="fold4">
+      <summary><h2>4 · Reglas Tipo de Infraestructura</h2></summary>
+      <p class="hint">Se comparan con el nombre del punto, sin distinguir mayúsculas, en este orden. <code>*</code> = cualquier texto. «Correlativo» numera AR10001, AR10002…; «Del KMZ» usa el nombre del punto (apoyos, postes).</p>
+      <table class="rules">
+        <thead><tr><th>Si el nombre empieza por</th><th>Tipo de Apoyo</th><th>Nombre en Excel</th><th></th></tr></thead>
+        <tbody id="rules"></tbody>
+      </table>
+      <datalist id="tipos"></datalist>
+      <div class="btns">
+        <button id="addRule" class="btn">Añadir regla</button>
+        <button id="resetRules" class="btn ghost">Restaurar reglas</button>
+      </div>
+      </details>
+    </section>
+
+    <section>
+      <h2>5 · Exportar</h2>
+      <button id="exportXlsx" class="btn primary wide" disabled>Exportar Excel de puntos (.xlsx)</button>
+      <div class="sep"></div>
+      <label class="row">Etiquetas en el DXF
+        <select id="labels">
+          <option value="none">Sin etiquetas</option>
+          <option value="description">Descripción (p. ej. «2 MONOTUBOS 40 MM»)</option>
+          <option value="name">Nombre</option>
+          <option value="both">Nombre y descripción</option>
+        </select>
+      </label>
+      <label class="row">Altura del texto (m) <input id="textHeight" type="number" min="0.1" step="0.5" value="2"></label>
+      <button id="exportDxf" class="btn primary wide" disabled>Exportar DXF de líneas</button>
+      <div id="exportMsg" class="hint"></div>
+    </section>
+    <section>
+      <details class="fold" id="fold6">
+      <summary><h2>6 · Capas externas (WMS / WMTS)</h2></summary>
+      <p class="hint">Solo para ver en el mapa (no se exportan). Se guardan en este navegador.</p>
+      <label class="row">URL del servicio
+        <input id="ogcUrl" type="url" list="ogcExamples" placeholder="https://servidor/wms?token=…">
+      </label>
+      <datalist id="ogcExamples">
+        <option value="https://ovc.catastro.meh.es/Cartografia/WMS/ServidorWMS.aspx">Catastro (WMS)</option>
+        <option value="https://www.ign.es/wms-inspire/pnoa-ma">IGN · Ortofoto PNOA (WMS)</option>
+        <option value="https://www.ign.es/wms-inspire/ign-base">IGN · Mapa base (WMS)</option>
+        <option value="https://www.ign.es/wmts/mapa-raster">IGN · Mapa ráster (WMTS)</option>
+      </datalist>
+      <div class="row2">
+        <label class="row">Tipo
+          <select id="ogcType"><option value="auto">Detectar</option><option value="wms">WMS</option><option value="wmts">WMTS</option></select>
+        </label>
+      </div>
+      <div class="btns">
+        <button id="ogcRead" class="btn">Leer capas</button>
+        <button id="ogcManualBtn" class="btn ghost">Añadir a mano</button>
+      </div>
+      <div id="ogcMsg" class="hint"></div>
+      <div id="ogcCaps" hidden>
+        <input id="ogcFilter" type="search" class="filter" placeholder="Filtrar capas…">
+        <div id="ogcCapsList" class="capslist"></div>
+        <button id="ogcAddSel" class="btn primary wide">Añadir capas marcadas</button>
+      </div>
+      <div id="ogcManual" class="manual" hidden>
+        <label class="row">Nombre de la capa (LAYERS / LAYER) <input id="mName" type="text"></label>
+        <div class="row2">
+          <label class="row">Formato <input id="mFormat" type="text" value="image/png"></label>
+          <label class="row">Versión WMS <input id="mVersion" type="text" value="1.3.0"></label>
+        </div>
+        <div class="row2">
+          <label class="row">TileMatrixSet (WMTS) <input id="mTms" type="text" value="GoogleMapsCompatible"></label>
+          <label class="row">Estilo (WMTS) <input id="mStyle" type="text" value="default"></label>
+        </div>
+        <button id="mAdd" class="btn primary wide">Añadir capa</button>
+      </div>
+      <h3 class="sub">Capas añadidas</h3>
+      <div id="ogcLayers" class="ogclayers"><p class="muted">Ninguna.</p></div>
+      </details>
+    </section>
+  </aside>
+
+  <div class="mainarea" id="mainarea">
+    <div id="map"></div>
+    <div id="splitter" class="splitter" title="Arrastra para cambiar el tamaño · doble clic: 60/40"></div>
+    <div class="review">
+      <div class="reviewbar">
+        <h2>Revisión de puntos antes de exportar</h2>
+        <span id="summary" class="muted"></span>
+        <span class="grow"></span>
+        <input id="search" type="search" placeholder="Buscar nombre…">
+        <label class="check"><input id="onlyIssues" type="checkbox"> Solo con avisos</label>
+        <span class="layoutbtns">
+          <button id="layBottom" class="laybtn" title="Tabla abajo"><svg width="18" height="14" viewBox="0 0 18 14"><rect x="0.5" y="0.5" width="17" height="13" rx="1.5" fill="none" stroke="currentColor"/><rect x="1.5" y="8" width="15" height="4.5" fill="currentColor"/></svg></button>
+          <button id="layRight" class="laybtn" title="Tabla a la derecha"><svg width="18" height="14" viewBox="0 0 18 14"><rect x="0.5" y="0.5" width="17" height="13" rx="1.5" fill="none" stroke="currentColor"/><rect x="11" y="1.5" width="5.5" height="11" fill="currentColor"/></svg></button>
+        </span>
+      </div>
+      <div class="tablewrap">
+        <table class="grid">
+          <thead><tr>
+            <th title="Incluir en el Excel">✓</th><th>Nombre</th><th>Nombre en el KMZ</th><th>Tipo de Apoyo</th>
+            <th class="num">Coordenada X</th><th class="num">Coordenada Y</th><th>Avisos</th>
+          </tr></thead>
+          <tbody id="grid"><tr><td colspan="7" class="muted pad">Carga un KMZ para revisar sus puntos.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="drop" class="drop">Suelta aquí el KMZ o KML</div>
+
+<script src="lib/leaflet.js"></script>
+<script src="lib/proj4.js"></script>
+<script src="lib/jszip.min.js"></script>
+<script src="lib/exceljs.min.js"></script>
+<script src="core.js"></script>
+<script src="ogc.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
